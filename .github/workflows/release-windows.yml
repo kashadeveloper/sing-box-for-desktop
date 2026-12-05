@@ -1,0 +1,170 @@
+name: Build Windows binaries
+
+on:
+  workflow_dispatch:
+    inputs:
+      core_ref:
+        description: sing-box core branch, tag, or commit
+        required: true
+        default: testing
+      architectures:
+        description: Architectures to build
+        type: choice
+        required: true
+        default: x64
+        options:
+          - x64
+          - x86
+          - arm64
+          - all
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-windows-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 120
+
+    env:
+      CORE_REF: ${{ github.event.inputs.core_ref || vars.SING_BOX_CORE_REF || 'testing' }}
+      ARCHITECTURES: ${{ github.event.inputs.architectures || 'x64' }}
+
+    steps:
+      - name: Checkout desktop
+        uses: actions/checkout@v4
+        with:
+          path: sing-box-for-desktop
+          submodules: recursive
+          fetch-depth: 0
+          token: ${{ secrets.SUBMODULE_TOKEN || github.token }}
+
+      - name: Checkout core
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.SING_BOX_CORE_REPOSITORY || 'kashadeveloper/sing-box' }}
+          ref: ${{ env.CORE_REF }}
+          path: sing-box
+          fetch-depth: 0
+          token: ${{ secrets.CORE_REPO_TOKEN || github.token }}
+
+      - name: Read version metadata
+        id: version
+        working-directory: sing-box-for-desktop
+        shell: pwsh
+        run: |
+          $metadata = Get-Content version.json -Raw | ConvertFrom-Json
+          "version=$($metadata.version)" >> $env:GITHUB_OUTPUT
+          "go=$($metadata.go_version -replace '^go', '')" >> $env:GITHUB_OUTPUT
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.13.0
+          run_install: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.7.0
+          cache: pnpm
+          cache-dependency-path: |
+            sing-box-for-desktop/pnpm-lock.yaml
+            sing-box-for-desktop/dashboard/pnpm-lock.yaml
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ steps.version.outputs.go }}
+          cache-dependency-path: sing-box/go.sum
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Prepare signing certificate
+        working-directory: sing-box-for-desktop
+        shell: pwsh
+        env:
+          CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:CERT_PFX_BASE64)) {
+            throw "WINDOWS_CERT_PFX_BASE64 is not configured"
+          }
+          [IO.File]::WriteAllBytes(
+            "signing.pfx",
+            [Convert]::FromBase64String($env:CERT_PFX_BASE64)
+          )
+          @{
+            windows = @{
+              certificateFile = "signing.pfx"
+              certificatePassword = $env:CERT_PASSWORD
+            }
+          } | ConvertTo-Json | Set-Content -Encoding utf8 signing.local.json
+
+      - name: Install desktop dependencies
+        working-directory: sing-box-for-desktop
+        run: pnpm install --frozen-lockfile
+
+      - name: Build and package
+        working-directory: sing-box-for-desktop
+        shell: pwsh
+        run: |
+          if ($env:ARCHITECTURES -eq "all") {
+            pnpm package:win
+          } else {
+            pnpm package:win -- $env:ARCHITECTURES
+          }
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Verify release assets
+        working-directory: sing-box-for-desktop
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $files = @(Get-ChildItem release -Filter "SFW-$version-*.exe")
+          if ($files.Count -eq 0) {
+            throw "No release installers were produced"
+          }
+          $files | ForEach-Object { $_.FullName }
+
+          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -ne "v$version") {
+            throw "Tag ${{ github.ref_name }} does not match version.json version v$version"
+          }
+
+      - name: Publish GitHub release
+        working-directory: sing-box-for-desktop
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $tag = "v$version"
+          $files = @(
+            Get-ChildItem release -Filter "SFW-$version-*.exe" |
+              ForEach-Object { $_.FullName }
+          )
+
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @files --clobber
+            exit $LASTEXITCODE
+          }
+
+          $releaseArguments = @(
+            $tag
+          ) + $files + @(
+            "--target", $env:GITHUB_SHA,
+            "--title", "sing-box $version",
+            "--generate-notes"
+          )
+          if ($version.Contains("-")) {
+            $releaseArguments += "--prerelease"
+          }
+          gh release create @releaseArguments
+          exit $LASTEXITCODE
