@@ -12,6 +12,7 @@ import { localeInterceptor } from "./locale";
 import { daemonWorkerTransport } from "./worker";
 
 let daemonTransport: Transport | null;
+let daemonTcpEndpoint: string | null = null;
 if (process.platform === "win32" && app.isPackaged) {
   daemonTransport = daemonWorkerTransport;
 } else {
@@ -24,6 +25,13 @@ if (process.platform === "win32" && app.isPackaged) {
   const socketPath = developmentSwitchValue("daemon-socket") || defaultSocketPath;
   if (!socketPath) {
     daemonTransport = null;
+  } else if (/^https?:\/\//u.test(socketPath)) {
+    // Development-only TCP endpoint for a daemon started with --listen.
+    daemonTcpEndpoint = socketPath;
+    daemonTransport = createGrpcTransport({
+      baseUrl: socketPath,
+      interceptors: [localeInterceptor],
+    });
   } else {
     daemonTransport = createGrpcTransport({
       baseUrl: "http://sing-box",
@@ -35,7 +43,7 @@ if (process.platform === "win32" && app.isPackaged) {
   }
 }
 
-export { daemonTransport };
+export { daemonTransport, daemonTcpEndpoint };
 
 export const desktopService: Client<typeof DesktopService> | null = daemonTransport
   ? createClient(DesktopService, daemonTransport)

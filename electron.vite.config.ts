@@ -62,6 +62,11 @@ export default defineConfig({
     },
   },
   renderer: {
+    // Node resolves "localhost" to ::1 on Windows while Chromium may prefer
+    // 127.0.0.1, which makes the dev server unreachable for Electron.
+    server: {
+      host: "127.0.0.1",
+    },
     build: {
       rollupOptions: {
         input: {

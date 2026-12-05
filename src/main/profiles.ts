@@ -615,6 +615,13 @@ const handlers: Record<
     });
   },
 
+  async reload(id: string): Promise<void> {
+    await runProfileOperation(id, async () => {
+      findProfile(id);
+      await reloadIfSelectedAndRunning(id);
+    });
+  },
+
   async updateRemote(id: string): Promise<void> {
     await updateRemoteProfile(id);
   },
