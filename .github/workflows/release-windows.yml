@@ -3,6 +3,10 @@ name: Build Windows binaries
 on:
   workflow_dispatch:
     inputs:
+      desktop_ref:
+        description: Desktop branch, tag, or commit (empty = the branch selected in Run workflow)
+        required: false
+        default: ""
       core_ref:
         description: sing-box core branch, tag, or commit
         required: true
@@ -34,6 +38,7 @@ jobs:
     timeout-minutes: 120
 
     env:
+      DESKTOP_REF: ${{ github.event.inputs.desktop_ref || github.ref }}
       CORE_REF: ${{ github.event.inputs.core_ref || vars.SING_BOX_CORE_REF || 'testing' }}
       ARCHITECTURES: ${{ github.event.inputs.architectures || 'x64' }}
 
@@ -41,6 +46,7 @@ jobs:
       - name: Checkout desktop
         uses: actions/checkout@v4
         with:
+          ref: ${{ env.DESKTOP_REF }}
           path: sing-box-for-desktop
           submodules: recursive
           fetch-depth: 0
