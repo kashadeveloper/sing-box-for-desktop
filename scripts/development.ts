@@ -52,6 +52,9 @@ process.on("SIGTERM", handleSignal);
 function runChecked(command: string, commandArguments: string[], workingDirectory = repositoryRoot) {
   const result = spawnSync(command, commandArguments, { cwd: workingDirectory, stdio: "inherit" });
   if (result.status !== 0) {
+    console.error(
+      `command failed: ${command} ${commandArguments.join(" ")} (exit code ${result.status ?? 1})`,
+    );
     process.exit(result.status ?? 1);
   }
 }
@@ -109,6 +112,15 @@ function ensureWaylandMenuModule() {
   }
 }
 
+// pnpm run doubles backslashes in forwarded arguments on Windows, which turns
+// \\.\pipe\... into \\\\.\\pipe\..., so normalize the daemon socket path.
+function normalizeDaemonSocketPath(path: string): string {
+  if (process.platform !== "win32" || !path.startsWith("\\\\")) {
+    return path;
+  }
+  return `\\${path.replace(/\\{2,}/gu, "\\")}`;
+}
+
 function startApplication(socketPath: string): ChildProcess {
   const electronArguments = [`--daemon-socket=${socketPath}`];
   // electron-vite exits and tears down the process group when the instance it
@@ -123,12 +135,20 @@ function startApplication(socketPath: string): ChildProcess {
     electronArguments.push(`--test-script=${commandLine["test-script"]}`);
   }
   return spawn(
-    path.join(repositoryRoot, "node_modules", ".bin", "electron-vite"),
-    ["dev", "--", ...electronArguments],
+    process.execPath,
+    [
+      path.join(repositoryRoot, "node_modules", "electron-vite", "bin", "electron-vite.js"),
+      "dev",
+      "--",
+      ...electronArguments,
+    ],
     {
       cwd: repositoryRoot,
       stdio: "inherit",
-      detached: true,
+      // Detaching on Windows gives the child a console whose inherited stdio
+      // handles are invalid from Node's point of view, so Vite dies with
+      // EBADF as soon as it writes to stdout.
+      detached: process.platform !== "win32",
     },
   );
 }
@@ -185,7 +205,9 @@ async function main(): Promise<number> {
     if (process.platform === "win32") {
       await ensureWindowsShareModule();
     }
-    applicationProcess = startApplication(commandLine["daemon-socket"]);
+    applicationProcess = startApplication(
+      normalizeDaemonSocketPath(commandLine["daemon-socket"]),
+    );
     return applicationExitCode(applicationProcess);
   }
   if (process.platform === "win32") {
@@ -235,4 +257,9 @@ async function main(): Promise<number> {
   }
 }
 
-process.exit(await main());
+try {
+  process.exit(await main());
+} catch (error) {
+  console.error(error);
+  process.exit(1);
+}

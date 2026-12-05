@@ -5,7 +5,7 @@ import { ServiceStatus_Type } from "../shared/gen/daemon/started_service_pb";
 import type { Group } from "../shared/gen/daemon/started_service_pb";
 import { DaemonOwnership } from "../shared/gen/experimental/boxdd/desktop_service_pb";
 import type { DaemonConnectionState } from "../shared/ipc";
-import { desktopService, startedService } from "./daemon";
+import { daemonTcpEndpoint, desktopService, startedService } from "./daemon";
 import { preferredLocale } from "./locale";
 import { onPreferenceChanged } from "./preferences";
 import { bundledDaemonVersion, probeService } from "./repair";
@@ -78,6 +78,13 @@ class DaemonState extends EventEmitter {
   }
 
   private async loopConnection(): Promise<void> {
+    if (daemonTcpEndpoint !== null) {
+      // Development-only TCP daemon started with --listen. DesktopService
+      // requires Windows peer authentication, which TCP cannot provide, but
+      // the started service API is enough to preview the UI.
+      this.setConnection({ phase: "connected", daemonVersion: "development" });
+      return;
+    }
     let attempt = 0;
     for (;;) {
       try {

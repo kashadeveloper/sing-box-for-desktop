@@ -26,6 +26,8 @@ const signingConfigurationPath = path.join(
   "signing.local.json",
 );
 const developmentPackage = process.argv[2] === "dev";
+const skipWindowsShareBuild =
+  process.env.SING_BOX_SKIP_WINDOWS_SHARE_BUILD === "1";
 const packageModeArgumentIndex = developmentPackage ? 3 : 2;
 const packageMode = process.argv[packageModeArgumentIndex] ?? "win";
 const packageArguments = process.argv
@@ -457,20 +459,36 @@ async function packageWindows() {
       }
     }),
   );
-  console.info(
-    `[package] building Windows sharing modules: ${selectedArchitectures.map((architecture) => architecture.artifactArchitecture).join(", ")}`,
-  );
-  for (const architecture of selectedArchitectures) {
-    await buildWindowsShareModule(
-      architecture.builderArchitectureName,
-      path.join(
+  if (skipWindowsShareBuild) {
+    for (const architecture of selectedArchitectures) {
+      const modulePath = path.join(
         repositoryRoot,
         "bin",
         "windows",
         architecture.builderArchitectureName,
         "windows_share.node",
-      ),
+      );
+      if (!fs.existsSync(modulePath)) {
+        throw new Error(`Windows sharing module does not exist: ${modulePath}`);
+      }
+    }
+    console.info("[package] using prebuilt Windows sharing modules");
+  } else {
+    console.info(
+      `[package] building Windows sharing modules: ${selectedArchitectures.map((architecture) => architecture.artifactArchitecture).join(", ")}`,
     );
+    for (const architecture of selectedArchitectures) {
+      await buildWindowsShareModule(
+        architecture.builderArchitectureName,
+        path.join(
+          repositoryRoot,
+          "bin",
+          "windows",
+          architecture.builderArchitectureName,
+          "windows_share.node",
+        ),
+      );
+    }
   }
   for (const architecture of selectedArchitectures) {
     verifyPortableExecutableArchitecture(

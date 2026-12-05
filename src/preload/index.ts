@@ -185,6 +185,7 @@ const bridge: DesktopBridge = {
     select: (id) => callProfiles("select", id),
     readContent: (id) => callProfiles("readContent", id),
     writeContent: (id, content) => callProfiles("writeContent", id, content),
+    reload: (id) => callProfiles("reload", id),
     updateRemote: (id) => callProfiles("updateRemote", id),
     startService: () => callProfiles("startService"),
     takeOverService: () => callProfiles("takeOverService"),

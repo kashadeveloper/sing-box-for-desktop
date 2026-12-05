@@ -161,6 +161,7 @@ export interface ProfilesBridge {
   select(id: string): Promise<void>;
   readContent(id: string): Promise<string>;
   writeContent(id: string, content: string): Promise<void>;
+  reload(id: string): Promise<void>;
   updateRemote(id: string): Promise<void>;
   startService(): Promise<void>;
   takeOverService(): Promise<void>;
