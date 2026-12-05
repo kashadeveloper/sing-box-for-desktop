@@ -53,7 +53,23 @@ jobs:
           ref: ${{ env.CORE_REF }}
           path: sing-box
           fetch-depth: 0
+          fetch-tags: true
           token: ${{ secrets.CORE_REPO_TOKEN || github.token }}
+
+      - name: Fetch core tags
+        working-directory: sing-box
+        shell: pwsh
+        run: |
+          git fetch --force --tags origin
+          $tag = git describe --tags 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            git fetch --force --tags "https://github.com/${{ vars.SING_BOX_UPSTREAM_REPOSITORY || 'SagerNet/sing-box' }}.git"
+            $tag = git describe --tags 2>$null
+          }
+          if ($LASTEXITCODE -ne 0) {
+            throw "No reachable git tags in the core checkout. Use a tagged core ref or tag your fork."
+          }
+          "Core version: $tag"
 
       - name: Read version metadata
         id: version
