@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout desktop
+        uses: actions/checkout@v4
+        with:
+          path: sing-box-for-desktop
+          submodules: recursive
+          token: ${{ secrets.SUBMODULE_TOKEN || github.token }}
+
+      - name: Checkout core
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.SING_BOX_CORE_REPOSITORY || 'kashadeveloper/sing-box' }}
+          ref: ${{ vars.SING_BOX_CORE_REF || 'testing' }}
+          path: sing-box
+          token: ${{ secrets.CORE_REPO_TOKEN || github.token }}
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.13.0
+          run_install: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.7.0
+          cache: pnpm
+          cache-dependency-path: |
+            sing-box-for-desktop/pnpm-lock.yaml
+            sing-box-for-desktop/dashboard/pnpm-lock.yaml
+
+      - name: Install desktop dependencies
+        working-directory: sing-box-for-desktop
+        run: pnpm install --frozen-lockfile
+
+      - name: Install and generate dashboard
+        working-directory: sing-box-for-desktop
+        run: |
+          pnpm -C dashboard install --frozen-lockfile
+          pnpm -C dashboard generate
+
+      - name: Generate protocol sources
+        working-directory: sing-box-for-desktop
+        run: pnpm generate
+
+      - name: Typecheck
+        working-directory: sing-box-for-desktop
+        run: pnpm typecheck
