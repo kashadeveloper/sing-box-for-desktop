@@ -2,7 +2,7 @@ import type { BrowserWindow } from "electron";
 
 import type { TitleBarOverlayColors } from "../shared/ipc";
 
-const TITLE_BAR_OVERLAY_HEIGHT = 51;
+const TITLE_BAR_OVERLAY_HEIGHT = 48;
 
 // Electron's native Windows/Linux controls overlay does not follow the page theme.
 let overlayColors: TitleBarOverlayColors | undefined;

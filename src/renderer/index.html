@@ -16,8 +16,13 @@
         typeof storedAccent === "string" && /^[a-z]+$/.test(storedAccent)
           ? storedAccent
           : "default";
+      document.documentElement.dataset.redesign = "compact";
     </script>
     <style>
+      html,
+      body {
+        background: #151515;
+      }
       #splash {
         position: fixed;
         inset: 0;
@@ -29,8 +34,8 @@
         box-sizing: border-box;
         width: 21px;
         height: 21px;
-        border: 2px solid var(--neutral-soft, transparent);
-        border-top-color: var(--accent, transparent);
+        border: 2px solid #262626;
+        border-top-color: #5eead4;
         border-radius: 50%;
         animation: splash-spin 0.8s linear infinite;
       }

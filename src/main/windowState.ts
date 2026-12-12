@@ -1,11 +1,12 @@
 import type { Rectangle } from "electron";
 
-const MAIN_WINDOW_DEFAULT_WIDTH = 960;
-const MAIN_WINDOW_DEFAULT_HEIGHT = 640;
-// The dashboard switches to its mobile drawer layout at (max-width: 720px),
-// and the button reopening the drawer is only rendered in the web build.
-export const MAIN_WINDOW_MINIMUM_WIDTH = 721;
-export const MAIN_WINDOW_MINIMUM_HEIGHT = 320;
+const MAIN_WINDOW_DEFAULT_WIDTH = 420;
+const MAIN_WINDOW_DEFAULT_HEIGHT = 680;
+// The desktop shell is designed for the compact layout. Keep it narrow even
+// when an older state file still contains a wide window size.
+export const MAIN_WINDOW_MINIMUM_WIDTH = 420;
+export const MAIN_WINDOW_MINIMUM_HEIGHT = 560;
+export const MAIN_WINDOW_MAXIMUM_WIDTH = 720;
 
 export interface MainWindowState extends Rectangle {
   maximized: boolean;
@@ -71,7 +72,11 @@ export function restoredMainWindowBounds(
   const requestedHeight = state?.height ?? MAIN_WINDOW_DEFAULT_HEIGHT;
   const minimumWidth = Math.min(MAIN_WINDOW_MINIMUM_WIDTH, targetWorkArea.width);
   const minimumHeight = Math.min(MAIN_WINDOW_MINIMUM_HEIGHT, targetWorkArea.height);
-  const width = constrain(requestedWidth, minimumWidth, targetWorkArea.width);
+  const maximumWidth = Math.min(
+    MAIN_WINDOW_MAXIMUM_WIDTH,
+    targetWorkArea.width,
+  );
+  const width = constrain(requestedWidth, minimumWidth, Math.max(minimumWidth, maximumWidth));
   const height = constrain(requestedHeight, minimumHeight, targetWorkArea.height);
   const requestedX =
     state?.x ?? targetWorkArea.x + Math.round((targetWorkArea.width - width) / 2);

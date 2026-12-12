@@ -55,10 +55,12 @@ import { prepareTrayMenuWindow, showTrayMenu } from "./trayMenu";
 import { registerTerminalWindows } from "./terminalWindows";
 import { applyTitleBarOverlayColors, titleBarOverlay } from "./titleBarOverlay";
 import {
+  MAIN_WINDOW_MAXIMUM_WIDTH,
   MAIN_WINDOW_MINIMUM_HEIGHT,
   MAIN_WINDOW_MINIMUM_WIDTH,
   restoredMainWindowBounds,
 } from "./windowState";
+import { apiStartServer, apiStopServer } from "./http/server";
 
 let handlingFatalError = false;
 
@@ -132,8 +134,8 @@ function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
     x: restoredBounds?.x,
     y: restoredBounds?.y,
-    width: restoredBounds?.width ?? 1280,
-    height: restoredBounds?.height ?? 800,
+    width: restoredBounds?.width ?? 420,
+    height: restoredBounds?.height ?? 680,
     minWidth: Math.min(
       MAIN_WINDOW_MINIMUM_WIDTH,
       restoredBounds?.width ?? MAIN_WINDOW_MINIMUM_WIDTH,
@@ -142,7 +144,10 @@ function createWindow(): BrowserWindow {
       MAIN_WINDOW_MINIMUM_HEIGHT,
       restoredBounds?.height ?? MAIN_WINDOW_MINIMUM_HEIGHT,
     ),
+    maxWidth: MAIN_WINDOW_MAXIMUM_WIDTH,
+    maximizable: false,
     show: false,
+    backgroundColor: "#151515",
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "hidden",
     trafficLightPosition: process.platform === "darwin" ? { x: 18, y: 19 } : undefined,
     titleBarOverlay: titleBarOverlay(),
@@ -156,12 +161,9 @@ function createWindow(): BrowserWindow {
     },
   });
   if (process.platform === "win32") {
-    registerMainWindowStatePersistence(window, restoredState?.maximized === true);
+    registerMainWindowStatePersistence(window, false);
   }
   window.once("ready-to-show", () => {
-    if (restoredState?.maximized === true) {
-      window.maximize();
-    }
     window.show();
   });
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -227,6 +229,9 @@ function maybeQuitAfterWindowClosed() {
 
 app.on("before-quit", () => {
   quitting = true;
+  void apiStopServer().catch((error: unknown) => {
+    console.error("failed to stop the integration API:", error);
+  });
 });
 
 function registerMainWindowStatePersistence(window: BrowserWindow, initiallyMaximized: boolean) {
@@ -512,6 +517,9 @@ if (!singleInstanceLock) {
     }
     initializeTray(showWindow);
     updateTrayVisibility(trayEnabled());
+    await apiStartServer().catch((error: unknown) => {
+      console.error("failed to start the integration API:", error);
+    });
     if (testScriptPath) {
       const workArea = screen.getPrimaryDisplay().workArea;
       const anchor = {
