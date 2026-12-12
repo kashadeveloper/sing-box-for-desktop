@@ -25,6 +25,7 @@
     "scripts",
     "src/main",
     "src/preload",
+    "src/services",
     "src/shared",
     "dashboard/src/lib/taildrop.ts"
   ]
