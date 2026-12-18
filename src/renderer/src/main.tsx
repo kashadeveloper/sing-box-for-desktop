@@ -1,3 +1,5 @@
+import "@fontsource-variable/inter/index.css";
+import "@fontsource-variable/jetbrains-mono/index.css";
 import "@fontsource-variable/schibsted-grotesk/index.css";
 import "@fontsource-variable/source-serif-4/index.css";
 import "@fontsource/ibm-plex-mono/400.css";
@@ -10,6 +12,7 @@ import { App } from "@dashboard/App";
 import { configurePreferenceStorage } from "@dashboard/lib/storage";
 import "@dashboard/styles/globals.css";
 import "@dashboard/styles/shared.css";
+import "@dashboard/styles/redesign.css";
 
 import { createDesktopHost } from "./host";
 
