@@ -1,4 +1,13 @@
-import { app, BrowserWindow, crashReporter, dialog, ipcMain, screen, session, shell } from "electron";
+import {
+  app,
+  BrowserWindow,
+  crashReporter,
+  dialog,
+  ipcMain,
+  screen,
+  session,
+  shell,
+} from "electron";
 import { spawn } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -19,10 +28,7 @@ import type {
   TitleBarOverlayColors,
 } from "../shared/ipc";
 import { configureApplicationPaths } from "./applicationPaths";
-import {
-  archiveNativeCrashDumps,
-  captureRuntimeCrash,
-} from "./appReports";
+import { archiveNativeCrashDumps, captureRuntimeCrash } from "./appReports";
 import type { RuntimeCrashCaptureResult } from "./appReports";
 import { registerApplication } from "./application";
 import { registerDaemonBridge } from "./bridge";
@@ -30,7 +36,11 @@ import { registerCore } from "./core";
 import { initializeSettingsDatabase } from "./database";
 import { developmentRendererURL, developmentSwitchValue } from "./development";
 import { applyDisplayScaleFactor } from "./displayScale";
-import { hasLoginItemArgument, migrateLoginItem, wasOpenedAtLogin } from "./loginItem";
+import {
+  hasLoginItemArgument,
+  migrateLoginItem,
+  wasOpenedAtLogin,
+} from "./loginItem";
 import { registerNotifications } from "./notifications";
 import { registerPreferences } from "./preferences";
 import { registerOpenConnectBrowser } from "./openConnectBrowser";
@@ -48,7 +58,11 @@ import {
   trayInBackground,
 } from "./settings";
 import { daemonState } from "./state";
-import { createTaildropSendBatcher, registerTaildrop, taildropSendPaths } from "./taildrop";
+import {
+  createTaildropSendBatcher,
+  registerTaildrop,
+  taildropSendPaths,
+} from "./taildrop";
 import { initializeTray, updateTrayVisibility } from "./tray";
 import { registerUpdates, runStartupUpdateCheck } from "./updates";
 import { prepareTrayMenuWindow, showTrayMenu } from "./trayMenu";
@@ -59,10 +73,14 @@ import {
   MAIN_WINDOW_MINIMUM_WIDTH,
   restoredMainWindowBounds,
 } from "./windowState";
+import { apiStartServer } from "./http/server";
 
 let handlingFatalError = false;
 
-function fatalErrorMessage(error: unknown, capture: RuntimeCrashCaptureResult): string {
+function fatalErrorMessage(
+  error: unknown,
+  capture: RuntimeCrashCaptureResult,
+): string {
   const errorObject = error instanceof Error ? error : new Error(String(error));
   const reason = `${errorObject.name}: ${errorObject.message}`;
   if (capture.reportPath !== null) {
@@ -81,12 +99,18 @@ function handleFatal(kind: string, error: unknown): never {
   try {
     dialog.showErrorBox("sing-box", message);
   } catch (dialogError) {
-    process.stderr.write(`${message}\n\nFailed to show the error dialog: ${String(dialogError)}\n`);
+    process.stderr.write(
+      `${message}\n\nFailed to show the error dialog: ${String(dialogError)}\n`,
+    );
   }
   process.exit(1);
 }
-process.on("uncaughtException", (error) => handleFatal("uncaughtException", error));
-process.on("unhandledRejection", (reason) => handleFatal("unhandledRejection", reason));
+process.on("uncaughtException", (error) =>
+  handleFatal("uncaughtException", error),
+);
+process.on("unhandledRejection", (reason) =>
+  handleFatal("unhandledRejection", reason),
+);
 
 // Electron selects native Wayland when WAYLAND_DISPLAY is set, where the
 // custom tray menu window cannot be positioned; under XWayland it can. Ozone
@@ -102,14 +126,21 @@ if (
   !process.argv.some((argument) => argument.startsWith("--ozone-platform")) &&
   process.env.ELECTRON_OZONE_PLATFORM_HINT === undefined
 ) {
-  spawn(process.execPath, process.argv.slice(1).concat("--ozone-platform=x11"), {
-    detached: true,
-    stdio: "ignore",
-  }).unref();
+  spawn(
+    process.execPath,
+    process.argv.slice(1).concat("--ozone-platform=x11"),
+    {
+      detached: true,
+      stdio: "ignore",
+    },
+  ).unref();
   process.exit(0);
 }
 
-if (process.platform === "linux" && app.commandLine.getSwitchValue("ozone-platform") === "x11") {
+if (
+  process.platform === "linux" &&
+  app.commandLine.getSwitchValue("ozone-platform") === "x11"
+) {
   applyDisplayScaleFactor();
 }
 
@@ -120,7 +151,8 @@ crashReporter.start({ submitURL: "", uploadToServer: false, compress: false });
 const testScriptPath = developmentSwitchValue("test-script");
 
 function createWindow(): BrowserWindow {
-  const restoredState = process.platform === "win32" ? storedMainWindowState() : undefined;
+  const restoredState =
+    process.platform === "win32" ? storedMainWindowState() : undefined;
   const restoredBounds =
     process.platform === "win32"
       ? restoredMainWindowBounds(
@@ -144,9 +176,13 @@ function createWindow(): BrowserWindow {
     ),
     show: false,
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "hidden",
-    trafficLightPosition: process.platform === "darwin" ? { x: 18, y: 19 } : undefined,
+    trafficLightPosition:
+      process.platform === "darwin" ? { x: 18, y: 19 } : undefined,
     titleBarOverlay: titleBarOverlay(),
-    icon: process.platform === "linux" ? resourcePath("icons", "512x512.png") : undefined,
+    icon:
+      process.platform === "linux"
+        ? resourcePath("icons", "512x512.png")
+        : undefined,
     webPreferences: {
       preload: join(import.meta.dirname, "../preload/index.cjs"),
       contextIsolation: true,
@@ -156,7 +192,10 @@ function createWindow(): BrowserWindow {
     },
   });
   if (process.platform === "win32") {
-    registerMainWindowStatePersistence(window, restoredState?.maximized === true);
+    registerMainWindowStatePersistence(
+      window,
+      restoredState?.maximized === true,
+    );
   }
   window.once("ready-to-show", () => {
     if (restoredState?.maximized === true) {
@@ -194,9 +233,13 @@ function createWindow(): BrowserWindow {
   if (rendererURL !== "") {
     loadPromise = window.loadURL(rendererURL);
   } else {
-    loadPromise = window.loadFile(join(import.meta.dirname, "../renderer/index.html"));
+    loadPromise = window.loadFile(
+      join(import.meta.dirname, "../renderer/index.html"),
+    );
   }
-  void loadPromise.catch((error: unknown) => handleFatal("main-window-load", error));
+  void loadPromise.catch((error: unknown) =>
+    handleFatal("main-window-load", error),
+  );
   attachTestInstrumentation(window);
   mainWindow = window;
   window.on("closed", () => {
@@ -229,14 +272,19 @@ app.on("before-quit", () => {
   quitting = true;
 });
 
-function registerMainWindowStatePersistence(window: BrowserWindow, initiallyMaximized: boolean) {
+function registerMainWindowStatePersistence(
+  window: BrowserWindow,
+  initiallyMaximized: boolean,
+) {
   let maximized = initiallyMaximized;
 
   const save = () => {
     const bounds = window.getNormalBounds();
-    void saveMainWindowState({ ...bounds, maximized }).catch((error: unknown) => {
-      console.error("failed to save the main window state", error);
-    });
+    void saveMainWindowState({ ...bounds, maximized }).catch(
+      (error: unknown) => {
+        console.error("failed to save the main window state", error);
+      },
+    );
   };
 
   window.on("moved", save);
@@ -266,7 +314,10 @@ function attachTestInstrumentation(window: BrowserWindow) {
       });
     }
     if (text.startsWith("note:")) {
-      appendFileSync("/tmp/sbd-verify/notes.log", `${text.slice("note:".length)}\n`);
+      appendFileSync(
+        "/tmp/sbd-verify/notes.log",
+        `${text.slice("note:".length)}\n`,
+      );
     }
   });
   window.webContents.on("did-finish-load", () => {
@@ -301,7 +352,9 @@ function parseDeepLink(link: string): URL | null {
     return parsed;
   }
   try {
-    return new URL(`sing-box://${parsed.pathname}${parsed.search}${parsed.hash}`);
+    return new URL(
+      `sing-box://${parsed.pathname}${parsed.search}${parsed.hash}`,
+    );
   } catch {
     return null;
   }
@@ -434,7 +487,12 @@ if (!singleInstanceLock) {
     const link = deepLinkFromArguments(argv);
     const profileFile = profileFileFromArguments(argv);
     const taildropPaths = taildropSendPaths(argv, workingDirectory);
-    if (!hasLoginItemArgument(argv) || link || profileFile || taildropPaths.length > 0) {
+    if (
+      !hasLoginItemArgument(argv) ||
+      link ||
+      profileFile ||
+      taildropPaths.length > 0
+    ) {
       showWindow();
     }
     if (link) {
@@ -466,28 +524,35 @@ if (!singleInstanceLock) {
   });
 
   const ready = app.whenReady().then(async () => {
-    session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
-      callback(permission === "clipboard-sanitized-write");
-    });
+    session.defaultSession.setPermissionRequestHandler(
+      (_webContents, permission, callback) => {
+        callback(permission === "clipboard-sanitized-write");
+      },
+    );
     await initializeSettingsDatabase();
     archiveNativeCrashDumps();
     terminalWindows = registerTerminalWindows(maybeQuitAfterWindowClosed);
-    profileEditorWindows = registerProfileEditorWindows(maybeQuitAfterWindowClosed);
+    profileEditorWindows = registerProfileEditorWindows(
+      maybeQuitAfterWindowClosed,
+    );
     registerApplication(showWindow);
-    ipcMain.on(APP_TITLE_BAR_OVERLAY, (event, colors: TitleBarOverlayColors) => {
-      if (process.platform === "darwin") {
-        return;
-      }
-      const window = BrowserWindow.fromWebContents(event.sender);
-      if (
-        window !== null &&
-        (window === mainWindow ||
-          terminalWindows?.has(window) === true ||
-          profileEditorWindows?.has(window) === true)
-      ) {
-        applyTitleBarOverlayColors(window, colors);
-      }
-    });
+    ipcMain.on(
+      APP_TITLE_BAR_OVERLAY,
+      (event, colors: TitleBarOverlayColors) => {
+        if (process.platform === "darwin") {
+          return;
+        }
+        const window = BrowserWindow.fromWebContents(event.sender);
+        if (
+          window !== null &&
+          (window === mainWindow ||
+            terminalWindows?.has(window) === true ||
+            profileEditorWindows?.has(window) === true)
+        ) {
+          applyTitleBarOverlayColors(window, colors);
+        }
+      },
+    );
     registerDaemonBridge();
     registerOpenConnectBrowser();
     registerSetup(() => daemonState.retryConnection());
@@ -500,6 +565,14 @@ if (!singleInstanceLock) {
     registerTaildrop();
     registerNotifications(handleNotificationOpen);
     registerUpdates();
+    try {
+      await apiStartServer();
+    } catch (error) {
+      console.error(
+        "failed to start management api server: " + (error as Error).message,
+        error,
+      );
+    }
     const link = deepLinkFromArguments(process.argv);
     const profileFile = profileFileFromArguments(process.argv);
     const taildropPaths = taildropSendPaths(process.argv, process.cwd());
