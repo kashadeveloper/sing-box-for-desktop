@@ -1,15 +1,17 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import * as fs from "node:fs";
+import * as net from "node:net";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { findBoxDirectory } from "./sing-box";
 import { buildHostWaylandMenuModule, waylandMenuSourcePaths } from "./waylandMenu";
 import { buildWindowsShareModule } from "./windowsShare";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const singBoxDirectory = findBoxDirectory();
+const binDirectory = path.join(repositoryRoot, "bin");
+const developmentDaemonWorkingDirectory = path.join(binDirectory, "temp-daemon");
+const developmentUserDataDirectory = path.join(binDirectory, "sing-user-data");
 
 const scriptArguments = process.argv.slice(2);
 if (scriptArguments[0] === "--") {
@@ -30,7 +32,14 @@ let daemonProcess: ChildProcess | null = null;
 let applicationProcess: ChildProcess | null = null;
 
 function killApplicationGroup(signal: NodeJS.Signals) {
-  if (applicationProcess?.pid === undefined) {
+  if (applicationProcess?.pid === undefined || processExited(applicationProcess)) {
+    return;
+  }
+  if (process.platform === "win32") {
+    spawnSync("taskkill", ["/pid", String(applicationProcess.pid), "/T", "/F"], {
+      stdio: "ignore",
+      windowsHide: true,
+    });
     return;
   }
   try {
@@ -57,6 +66,22 @@ function runChecked(command: string, commandArguments: string[], workingDirector
     );
     process.exit(result.status ?? 1);
   }
+}
+
+function developmentDaemonPath(): string {
+  const executableName =
+    process.platform === "win32" ? "sing-box-daemon.exe" : "sing-box-daemon";
+  const candidates = [path.join(binDirectory, executableName)];
+  if (process.platform === "win32") {
+    candidates.push(path.join(binDirectory, "windows", process.arch, executableName));
+  }
+  const executablePath = candidates.find((candidate) => fs.existsSync(candidate));
+  if (executablePath === undefined) {
+    throw new Error(
+      `development daemon binary not found, expected one of: ${candidates.join(", ")}`,
+    );
+  }
+  return executablePath;
 }
 
 function ensureGenerated() {
@@ -121,16 +146,16 @@ function normalizeDaemonSocketPath(path: string): string {
   return `\\${path.replace(/\\{2,}/gu, "\\")}`;
 }
 
-function startApplication(socketPath: string): ChildProcess {
-  const electronArguments = [`--daemon-socket=${socketPath}`];
+function startApplication(daemonEndpoint: string): ChildProcess {
+  const electronArguments = [`--daemon-socket=${daemonEndpoint}`];
   // electron-vite exits and tears down the process group when the instance it
   // spawned exits, so the relaunch in src/main/index.ts cannot survive it.
   if (process.platform === "linux" && process.env.DISPLAY !== undefined) {
     electronArguments.push("--ozone-platform=x11");
   }
-  if (commandLine["user-data"]) {
-    electronArguments.push(`--user-data=${commandLine["user-data"]}`);
-  }
+  electronArguments.push(
+    `--user-data=${commandLine["user-data"] ?? developmentUserDataDirectory}`,
+  );
   if (commandLine["test-script"]) {
     electronArguments.push(`--test-script=${commandLine["test-script"]}`);
   }
@@ -170,18 +195,49 @@ function waitForExit(child: ChildProcess, timeoutMilliseconds: number): Promise<
   });
 }
 
-async function waitForSocket(socketPath: string, daemon: ChildProcess): Promise<void> {
+function allocateDaemonListenAddress(): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (address === null || typeof address === "string") {
+        server.close();
+        reject(new Error("failed to allocate a development daemon port"));
+        return;
+      }
+      const { port } = address;
+      server.close(() => resolve(`127.0.0.1:${port}`));
+    });
+  });
+}
+
+async function waitForEndpoint(endpoint: string, daemon: ChildProcess): Promise<void> {
+  const url = new URL(endpoint);
+  const host = url.hostname;
+  const port = Number(url.port);
   const deadline = Date.now() + 10000;
   while (Date.now() < deadline) {
     if (processExited(daemon)) {
       throw new Error("the daemon exited before listening");
     }
-    if (fs.existsSync(socketPath)) {
+    const reachable = await new Promise<boolean>((resolve) => {
+      const socket = net.connect({ host, port });
+      socket.once("connect", () => {
+        socket.destroy();
+        resolve(true);
+      });
+      socket.once("error", () => {
+        socket.destroy();
+        resolve(false);
+      });
+    });
+    if (reachable) {
       return;
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  throw new Error("timed out waiting for the daemon socket");
+  throw new Error("timed out waiting for the daemon endpoint");
 }
 
 function applicationExitCode(application: ChildProcess): Promise<number> {
@@ -203,38 +259,40 @@ async function main(): Promise<number> {
   }
   if (commandLine["daemon-socket"]) {
     if (process.platform === "win32") {
-      await ensureWindowsShareModule();
+      try {
+        await ensureWindowsShareModule();
+      } catch (error) {
+        console.warn(
+          `failed to build the Windows sharing module: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
     }
     applicationProcess = startApplication(
       normalizeDaemonSocketPath(commandLine["daemon-socket"]),
     );
     return applicationExitCode(applicationProcess);
   }
-  if (process.platform === "win32") {
-    console.error("automatic daemon startup requires a unix domain socket, pass --daemon-socket <path> instead");
-    return 1;
-  }
-  runChecked(
-    "go",
+  const listenAddress = await allocateDaemonListenAddress();
+  const daemonEndpoint = `http://${listenAddress}`;
+  const daemon = spawn(
+    developmentDaemonPath(),
     [
       "run",
-      "./cmd/internal/build_boxdd",
-      "-debug",
-      `-output=${path.join(repositoryRoot, "bin", "sing-box-daemon")}`,
+      "--working-directory",
+      developmentDaemonWorkingDirectory,
+      "--listen",
+      listenAddress,
     ],
-    singBoxDirectory,
+    {
+      cwd: repositoryRoot,
+      stdio: "inherit",
+    },
   );
-  const workingDirectory = fs.mkdtempSync("/tmp/sing-box-desktop-development-");
-  const socketPath = path.join(workingDirectory, "daemon.sock");
-  daemonProcess = spawn(
-    path.join(repositoryRoot, "bin", "sing-box-daemon"),
-    ["run", "--working-directory", workingDirectory, "--socket", socketPath],
-    { stdio: "inherit" },
-  );
+  daemonProcess = daemon;
   try {
-    await waitForSocket(socketPath, daemonProcess);
-    applicationProcess = startApplication(socketPath);
-    daemonProcess.on("exit", () => {
+    await waitForEndpoint(daemonEndpoint, daemon);
+    applicationProcess = startApplication(daemonEndpoint);
+    daemon.on("exit", () => {
       if (!interrupted && applicationProcess !== null && !processExited(applicationProcess)) {
         console.error("the daemon exited unexpectedly");
         killApplicationGroup("SIGTERM");
@@ -246,14 +304,13 @@ async function main(): Promise<number> {
     return 1;
   } finally {
     killApplicationGroup("SIGTERM");
-    if (!processExited(daemonProcess)) {
-      daemonProcess.kill("SIGTERM");
-      const exited = await waitForExit(daemonProcess, 5000);
+    if (!processExited(daemon)) {
+      daemon.kill("SIGTERM");
+      const exited = await waitForExit(daemon, 5000);
       if (!exited) {
-        daemonProcess.kill("SIGKILL");
+        daemon.kill("SIGKILL");
       }
     }
-    fs.rmSync(workingDirectory, { recursive: true, force: true });
   }
 }
 

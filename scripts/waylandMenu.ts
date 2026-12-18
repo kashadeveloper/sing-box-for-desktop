@@ -20,13 +20,12 @@ const toolchainDirectory = path.join(
   "wayland-menu-toolchain",
 );
 const cargoTargetDirectory = path.join(toolchainDirectory, "cargo-target");
-const cargoZigbuildVersion = "0.23.4";
+const cargoZigbuildVersion = "0.25.0";
 const glibcVersion = "2.28";
 
 const rustTargets = {
   x64: "x86_64-unknown-linux-gnu",
   arm64: "aarch64-unknown-linux-gnu",
-  armv7l: "armv7-unknown-linux-gnueabihf",
 } as const;
 
 export const waylandMenuSourcePaths = [

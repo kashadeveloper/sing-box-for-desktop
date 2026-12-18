@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import spawn, { sync as spawnSync } from "cross-spawn";
+import { spawn, spawnSync } from "cross-spawn";
 import {
   Arch,
   build as buildElectronApplication,
@@ -192,7 +192,7 @@ function verifyPortableExecutableArchitecture(
 
 function stageWindowsCronetLibrary(
   goArchitecture: string,
-  builderArchitecture: string,
+  artifactArchitecture: string,
 ) {
   const modulePath = `github.com/sagernet/cronet-go/lib/windows_${goArchitecture}`;
   const result = spawnSync("go", ["list", "-m", "-f", "{{.Dir}}", modulePath], {
@@ -220,12 +220,13 @@ function stageWindowsCronetLibrary(
     repositoryRoot,
     "bin",
     "windows",
-    builderArchitecture,
+    artifactArchitecture,
     "libcronet.dll",
   );
   fs.rmSync(destinationPath, { force: true });
   fs.copyFileSync(sourcePath, destinationPath);
   fs.chmodSync(destinationPath, 0o644);
+  return destinationPath;
 }
 
 function readWindowsSigningConfiguration(): WindowsSigningConfiguration {
@@ -269,7 +270,6 @@ async function runWindowsElectronBuilder(
   const artifactName = `SFW-\${version}-${artifactArchitecture}${developmentPackage ? "-dev" : ""}.\${ext}`;
   const unpackedDirectory = {
     x64: "win-unpacked",
-    x86: "win-ia32-unpacked",
     arm64: "win-arm64-unpacked",
   }[artifactArchitecture];
   if (unpackedDirectory === undefined) {
@@ -327,32 +327,16 @@ const windowsArchitectures = [
   {
     goArchitecture: "amd64",
     builderArchitecture: Arch.x64,
-    builderArchitectureName: "x64",
     artifactArchitecture: "x64",
     portableExecutableMachine: 0x8664,
-    includesCronet: true,
     winDivertDriver: "WinDivert64.sys",
-    includesUSBIPDrivers: true,
-  },
-  {
-    goArchitecture: "386",
-    builderArchitecture: Arch.ia32,
-    builderArchitectureName: "ia32",
-    artifactArchitecture: "x86",
-    portableExecutableMachine: 0x014c,
-    includesCronet: false,
-    winDivertDriver: "WinDivert32.sys",
-    includesUSBIPDrivers: false,
   },
   {
     goArchitecture: "arm64",
     builderArchitecture: Arch.arm64,
-    builderArchitectureName: "arm64",
     artifactArchitecture: "arm64",
     portableExecutableMachine: 0xaa64,
-    includesCronet: true,
     winDivertDriver: null,
-    includesUSBIPDrivers: true,
   },
 ] as const;
 
@@ -363,20 +347,17 @@ async function packageWindowsArchitecture(artifactArchitecture: string) {
   if (architecture === undefined) {
     throw new Error(`unknown Windows architecture: ${artifactArchitecture}`);
   }
-  const stagedPaths = ["sing-box-daemon.exe", "windows_share.node"];
-  if (architecture.includesCronet) {
-    stagedPaths.push("libcronet.dll");
-  }
+  const stagedPaths = [
+    "sing-box-daemon.exe",
+    "windows_share.node",
+    "libcronet.dll",
+    "VBoxUSB.sys",
+    "VBoxUSBMon.sys",
+    "usbip2_ude.sys",
+    "usbip2_filter.sys",
+  ];
   if (architecture.winDivertDriver !== null) {
     stagedPaths.push(architecture.winDivertDriver);
-  }
-  if (architecture.includesUSBIPDrivers) {
-    stagedPaths.push(
-      "VBoxUSB.sys",
-      "VBoxUSBMon.sys",
-      "usbip2_ude.sys",
-      "usbip2_filter.sys",
-    );
   }
   for (const stagedPath of stagedPaths) {
     verifyPortableExecutableArchitecture(
@@ -384,7 +365,7 @@ async function packageWindowsArchitecture(artifactArchitecture: string) {
         repositoryRoot,
         "bin",
         "windows",
-        architecture.builderArchitectureName,
+        architecture.artifactArchitecture,
         stagedPath,
       ),
       architecture.portableExecutableMachine,
@@ -430,7 +411,7 @@ async function packageWindows() {
         repositoryRoot,
         "bin",
         "windows",
-        architecture.builderArchitectureName,
+        architecture.artifactArchitecture,
         "sing-box-daemon.exe",
       );
       await buildBoxdd("windows", architecture.goArchitecture, outputPath);
@@ -438,25 +419,14 @@ async function packageWindows() {
         outputPath,
         architecture.portableExecutableMachine,
       );
-      const cronetLibraryPath = path.join(
-        repositoryRoot,
-        "bin",
-        "windows",
-        architecture.builderArchitectureName,
-        "libcronet.dll",
+      const cronetLibraryPath = stageWindowsCronetLibrary(
+        architecture.goArchitecture,
+        architecture.artifactArchitecture,
       );
-      if (architecture.includesCronet) {
-        stageWindowsCronetLibrary(
-          architecture.goArchitecture,
-          architecture.builderArchitectureName,
-        );
-        verifyPortableExecutableArchitecture(
-          cronetLibraryPath,
-          architecture.portableExecutableMachine,
-        );
-      } else {
-        fs.rmSync(cronetLibraryPath, { force: true });
-      }
+      verifyPortableExecutableArchitecture(
+        cronetLibraryPath,
+        architecture.portableExecutableMachine,
+      );
     }),
   );
   if (skipWindowsShareBuild) {
@@ -465,7 +435,7 @@ async function packageWindows() {
         repositoryRoot,
         "bin",
         "windows",
-        architecture.builderArchitectureName,
+        architecture.artifactArchitecture,
         "windows_share.node",
       );
       if (!fs.existsSync(modulePath)) {
@@ -479,12 +449,12 @@ async function packageWindows() {
     );
     for (const architecture of selectedArchitectures) {
       await buildWindowsShareModule(
-        architecture.builderArchitectureName,
+        architecture.artifactArchitecture,
         path.join(
           repositoryRoot,
           "bin",
           "windows",
-          architecture.builderArchitectureName,
+          architecture.artifactArchitecture,
           "windows_share.node",
         ),
       );
@@ -496,7 +466,7 @@ async function packageWindows() {
         repositoryRoot,
         "bin",
         "windows",
-        architecture.builderArchitectureName,
+        architecture.artifactArchitecture,
         "windows_share.node",
       ),
       architecture.portableExecutableMachine,
@@ -541,11 +511,6 @@ const linuxArchitectures = [
     goArchitecture: "arm64",
     builderArchitectureArgument: "--arm64",
     artifactArchitecture: "arm64",
-  },
-  {
-    goArchitecture: "arm",
-    builderArchitectureArgument: "--armv7l",
-    artifactArchitecture: "armv7l",
   },
 ] as const;
 
