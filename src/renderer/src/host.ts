@@ -221,6 +221,13 @@ export function createDesktopHost(): DesktopHost {
       exportData: (id) => bridge.profiles.exportData(id),
       encodeData: (id) => bridge.profiles.encodeData(id),
     },
+    api: {
+      getState: () => bridge.api.getState(),
+      setEnabled: (enabled) => bridge.api.setEnabled(enabled),
+      setPort: (port) => bridge.api.setPort(port),
+      regenerateToken: () => bridge.api.regenerateToken(),
+      copyConnectionString: () => bridge.api.copyConnectionString(),
+    },
     settings: {
       get: () => bridge.settings.get(),
       setSpeedMode: (mode) => bridge.settings.setSpeedMode(mode),

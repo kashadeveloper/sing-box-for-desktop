@@ -281,6 +281,26 @@ export interface ReportsBridge {
 }
 
 export const SETTINGS_CALL = "settings:call";
+
+export const API_GET_STATE = "api:get-state";
+export const API_SET_ENABLED = "api:set-enabled";
+export const API_SET_PORT = "api:set-port";
+export const API_REGENERATE_TOKEN = "api:regenerate-token";
+export const API_COPY_CONNECTION_STRING = "api:copy-connection-string";
+
+export interface ApiState {
+  enabled: boolean;
+  port: number;
+  listening: boolean;
+}
+
+export interface ApiBridge {
+  getState(): Promise<ApiState>;
+  setEnabled(enabled: boolean): Promise<void>;
+  setPort(port: number): Promise<void>;
+  regenerateToken(): Promise<void>;
+  copyConnectionString(): Promise<void>;
+}
 export const APP_CALL = "app:call";
 export const APP_TITLE_BAR_OVERLAY = "app:title-bar-overlay";
 export const DEEP_LINK_IMPORT = "app:deep-link-import";
@@ -440,6 +460,7 @@ export interface AppBridge {
 export interface DesktopBridge {
   platform: string;
   daemon: DaemonBridge;
+  api: ApiBridge;
   setup: SetupBridge;
   core: CoreBridge;
   reports: ReportsBridge;

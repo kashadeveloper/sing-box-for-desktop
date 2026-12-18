@@ -2,6 +2,11 @@ import { contextBridge, ipcRenderer, webUtils } from "electron";
 import type { IpcRendererEvent } from "electron";
 
 import {
+  API_COPY_CONNECTION_STRING,
+  API_GET_STATE,
+  API_REGENERATE_TOKEN,
+  API_SET_ENABLED,
+  API_SET_PORT,
   APP_CALL,
   APP_NAVIGATE,
   APP_TITLE_BAR_OVERLAY,
@@ -140,6 +145,13 @@ const bridge: DesktopBridge = {
         ipcRenderer.removeListener(DAEMON_STATE_CHANGED, handler);
       };
     },
+  },
+  api: {
+    getState: () => ipcRenderer.invoke(API_GET_STATE),
+    setEnabled: (enabled) => ipcRenderer.invoke(API_SET_ENABLED, enabled),
+    setPort: (port) => ipcRenderer.invoke(API_SET_PORT, port),
+    regenerateToken: () => ipcRenderer.invoke(API_REGENERATE_TOKEN),
+    copyConnectionString: () => ipcRenderer.invoke(API_COPY_CONNECTION_STRING),
   },
   setup: {
     repairInstall: () => callSetup("repairInstall"),

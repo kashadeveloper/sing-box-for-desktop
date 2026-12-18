@@ -1,18 +1,38 @@
 import Fastify from "fastify";
+import type { FastifyInstance } from "fastify";
 import { SingBoxIntegrationService } from "../../services/SingBoxIntegrationService";
 import { v1Routes } from "./routes/v1/v1-routes";
 
 const API_HOST = "127.0.0.1";
-const DEFAULT_API_PORT = 49825;
-
-const server = Fastify({
-  logger: true,
-});
+export const DEFAULT_API_PORT = 49825;
 
 const integrationService = new SingBoxIntegrationService();
+let server: FastifyInstance | null = null;
+let currentToken = "";
 
-export async function apiStartServer(port = DEFAULT_API_PORT): Promise<void> {
-  server.register(
+export function apiServerListening(): boolean {
+  return server !== null && server.server.listening;
+}
+
+export async function apiStartServer(
+  port = DEFAULT_API_PORT,
+  apiToken = currentToken,
+): Promise<void> {
+  if (server !== null) {
+    throw new Error("management api server is already running");
+  }
+  currentToken = apiToken;
+  const instance = Fastify({
+    logger: true,
+  });
+  if (apiToken !== "") {
+    instance.addHook("onRequest", async (request, reply) => {
+      if (request.headers.authorization !== `Bearer ${apiToken}`) {
+        return reply.code(401).send({ error: "unauthorized" });
+      }
+    });
+  }
+  instance.register(
     async (instance) => {
       await v1Routes(instance, integrationService);
     },
@@ -20,11 +40,27 @@ export async function apiStartServer(port = DEFAULT_API_PORT): Promise<void> {
       prefix: "/api/v1",
     },
   );
-  await server.listen({ host: API_HOST, port });
+  try {
+    await instance.listen({ host: API_HOST, port });
+  } catch (error) {
+    await instance.close().catch(() => {});
+    throw error;
+  }
+  server = instance;
 }
 
 export async function apiStopServer(): Promise<void> {
-  if (server.server.listening) {
-    await server.close();
+  const current = server;
+  server = null;
+  if (current !== null && current.server.listening) {
+    await current.close();
   }
+}
+
+export async function apiRestartServer(
+  port = DEFAULT_API_PORT,
+  apiToken = currentToken,
+): Promise<void> {
+  await apiStopServer();
+  await apiStartServer(port, apiToken);
 }

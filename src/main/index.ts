@@ -31,6 +31,12 @@ import { configureApplicationPaths } from "./applicationPaths";
 import { archiveNativeCrashDumps, captureRuntimeCrash } from "./appReports";
 import type { RuntimeCrashCaptureResult } from "./appReports";
 import { registerApplication } from "./application";
+import {
+  apiAutoStartEnabled,
+  apiConfiguredPort,
+  getApiToken,
+  registerApi,
+} from "./api";
 import { registerDaemonBridge } from "./bridge";
 import { registerCore } from "./core";
 import { initializeSettingsDatabase } from "./database";
@@ -563,16 +569,21 @@ if (!singleInstanceLock) {
     registerProfiles();
     registerServers();
     registerSettings(updateTrayVisibility);
+    registerApi();
     registerTaildrop();
     registerNotifications(handleNotificationOpen);
     registerUpdates();
-    try {
-      await apiStartServer();
-    } catch (error) {
-      console.error(
-        "failed to start management api server: " + (error as Error).message,
-        error,
-      );
+    if (apiAutoStartEnabled()) {
+      try {
+        const apiPort = apiConfiguredPort();
+        const apiToken = await getApiToken();
+        await apiStartServer(apiPort, apiToken);
+      } catch (error) {
+        console.error(
+          "failed to start management api server: " + (error as Error).message,
+          error,
+        );
+      }
     }
     const link = deepLinkFromArguments(process.argv);
     const profileFile = profileFileFromArguments(process.argv);

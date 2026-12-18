@@ -264,6 +264,9 @@ importers:
       '@fontsource/noto-color-emoji':
         specifier: ^5.3.4
         version: 5.3.4
+      '@types/electron':
+        specifier: ^1.6.12
+        version: 1.6.12(supports-color@7.2.0)
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
@@ -1018,6 +1021,10 @@ packages:
 
   '@types/debug@4.1.13':
     resolution: {integrity: sha512-KSVgmQmzMwPlmtljOomayoR89W4FynCAi3E8PPs7vmDVPe84hT+vGPKkJfThkmXs0x0jAaa9U8uW8bbfyS2fWw==}
+
+  '@types/electron@1.6.12':
+    resolution: {integrity: sha512-NIJokDkGv9h+MStCL1IuiL1FOHYVkszoWeNxJtSI5dcEKRGbX83JcVYNAgk019qOQgJkHtz9WdP0CDXvrArrGg==}
+    deprecated: This is a stub types definition. electron provides its own type definitions, so you do not need this installed.
 
   '@types/fs-extra@9.0.13':
     resolution: {integrity: sha512-nEnwB++1u5lVDM2UI4c1+5R+FYaKfaAzS4OococimjVm3nQw3TuzH5UNsocrcTBbhnerblyHj4A49qXbIiZdpA==}
@@ -3157,6 +3164,12 @@ snapshots:
   '@types/debug@4.1.13':
     dependencies:
       '@types/ms': 2.1.0
+
+  '@types/electron@1.6.12(supports-color@7.2.0)':
+    dependencies:
+      electron: 45.8.0(supports-color@7.2.0)
+    transitivePeerDependencies:
+      - supports-color
 
   '@types/fs-extra@9.0.13':
     dependencies:
