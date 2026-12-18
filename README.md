@@ -3,9 +3,9 @@
 > [!IMPORTANT]
 > This repository is a fork of [SagerNet/sing-box](https://github.com/SagerNet/sing-box) with additional features. It is not an official upstream release. Upstream badges, documentation, and support links refer to the upstream project unless this README says otherwise.
 
-Experimental Windows client for sing-box, the universal proxy platform.
+Experimental Windows and Linux client for sing-box, the universal proxy platform.
 
-Linux support is on the way.
+Release packages target x64 and ARM64.
 
 ## License
 

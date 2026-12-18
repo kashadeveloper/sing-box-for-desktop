@@ -18,7 +18,6 @@ on:
         default: x64
         options:
           - x64
-          - x86
           - arm64
           - all
   push:
@@ -88,12 +87,12 @@ jobs:
 
       - uses: pnpm/action-setup@v4
         with:
-          version: 11.13.0
+          version: 12.28.0
           run_install: false
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 26.7.0
+          node-version: 26.15.0
           cache: pnpm
           cache-dependency-path: |
             sing-box-for-desktop/pnpm-lock.yaml
