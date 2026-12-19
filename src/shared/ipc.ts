@@ -1,3 +1,10 @@
+import type {
+  ApiRequestLogEntry,
+  ApiRequestLogEvent,
+} from "./types/api";
+
+export type { ApiRequestLogEntry, ApiRequestLogEvent } from "./types/api";
+
 export const DAEMON_UNARY = "daemon:unary";
 export const DAEMON_STREAM_OPEN = "daemon:stream-open";
 export const DAEMON_STREAM_SEND = "daemon:stream-send";
@@ -287,6 +294,9 @@ export const API_SET_ENABLED = "api:set-enabled";
 export const API_SET_PORT = "api:set-port";
 export const API_REGENERATE_TOKEN = "api:regenerate-token";
 export const API_COPY_CONNECTION_STRING = "api:copy-connection-string";
+export const API_GET_REQUEST_LOG = "api:get-request-log";
+export const API_CLEAR_REQUEST_LOG = "api:clear-request-log";
+export const API_REQUEST_LOG_CHANGED = "api:request-log-changed";
 
 export interface ApiState {
   enabled: boolean;
@@ -300,6 +310,9 @@ export interface ApiBridge {
   setPort(port: number): Promise<void>;
   regenerateToken(): Promise<void>;
   copyConnectionString(): Promise<void>;
+  getRequestLog(): Promise<ApiRequestLogEntry[]>;
+  clearRequestLog(): Promise<void>;
+  onRequestLogChanged(listener: (event: ApiRequestLogEvent) => void): () => void;
 }
 export const APP_CALL = "app:call";
 export const APP_TITLE_BAR_OVERLAY = "app:title-bar-overlay";

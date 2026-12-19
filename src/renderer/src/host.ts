@@ -227,6 +227,9 @@ export function createDesktopHost(): DesktopHost {
       setPort: (port) => bridge.api.setPort(port),
       regenerateToken: () => bridge.api.regenerateToken(),
       copyConnectionString: () => bridge.api.copyConnectionString(),
+      getRequestLog: () => bridge.api.getRequestLog(),
+      clearRequestLog: () => bridge.api.clearRequestLog(),
+      onRequestLogChanged: (listener) => bridge.api.onRequestLogChanged(listener),
     },
     settings: {
       get: () => bridge.settings.get(),

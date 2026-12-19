@@ -1,14 +1,26 @@
-import { app, clipboard, ipcMain, safeStorage } from "electron";
+import { app, BrowserWindow, clipboard, ipcMain, safeStorage } from "electron";
 
 import {
+  API_CLEAR_REQUEST_LOG,
   API_COPY_CONNECTION_STRING,
+  API_GET_REQUEST_LOG,
   API_GET_STATE,
   API_REGENERATE_TOKEN,
+  API_REQUEST_LOG_CHANGED,
   API_SET_ENABLED,
   API_SET_PORT,
 } from "../shared/ipc";
-import type { ApiState } from "../shared/ipc";
+import type {
+  ApiRequestLogEntry,
+  ApiRequestLogEvent,
+  ApiState,
+} from "../shared/ipc";
 import { parseBooleanPreference, Preference } from "./database";
+import {
+  clearApiRequestLog,
+  getApiRequestLog,
+  onApiRequestLog,
+} from "./http/requestLog";
 import {
   DEFAULT_API_PORT,
   apiRestartServer,
@@ -21,6 +33,35 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 const tokenFile = path.join(app.getPath("userData"), "api-token.bin");
+const REQUEST_LOG_BATCH_INTERVAL_MS = 100;
+
+let pendingRequestLogEntries: ApiRequestLogEntry[] = [];
+let requestLogFlushTimer: NodeJS.Timeout | null = null;
+
+function sendRequestLogEvent(event: ApiRequestLogEvent): void {
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.webContents.isDestroyed()) {
+      window.webContents.send(API_REQUEST_LOG_CHANGED, event);
+    }
+  }
+}
+
+function flushRequestLogEntries(): void {
+  requestLogFlushTimer = null;
+  if (pendingRequestLogEntries.length === 0) {
+    return;
+  }
+  const entries = pendingRequestLogEntries;
+  pendingRequestLogEntries = [];
+  sendRequestLogEvent({ type: "append", entries });
+}
+
+function queueRequestLogEntry(entry: ApiRequestLogEntry): void {
+  pendingRequestLogEntries.push(entry);
+  if (requestLogFlushTimer === null) {
+    requestLogFlushTimer = setTimeout(flushRequestLogEntries, REQUEST_LOG_BATCH_INTERVAL_MS);
+  }
+}
 
 export function parseApiPort(value: unknown): number {
   if (
@@ -161,5 +202,19 @@ export function registerApi(): void {
   ipcMain.handle(API_COPY_CONNECTION_STRING, async () => {
     const apiToken = await getApiToken();
     clipboard.writeText(`127.0.0.1:${apiPortPreference.get()}#${apiToken}`);
+  });
+
+  onApiRequestLog(queueRequestLogEntry);
+
+  ipcMain.handle(API_GET_REQUEST_LOG, () => getApiRequestLog());
+
+  ipcMain.handle(API_CLEAR_REQUEST_LOG, () => {
+    clearApiRequestLog();
+    pendingRequestLogEntries = [];
+    if (requestLogFlushTimer !== null) {
+      clearTimeout(requestLogFlushTimer);
+      requestLogFlushTimer = null;
+    }
+    sendRequestLogEvent({ type: "reset" });
   });
 }

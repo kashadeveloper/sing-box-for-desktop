@@ -2,9 +2,12 @@ import { contextBridge, ipcRenderer, webUtils } from "electron";
 import type { IpcRendererEvent } from "electron";
 
 import {
+  API_CLEAR_REQUEST_LOG,
   API_COPY_CONNECTION_STRING,
+  API_GET_REQUEST_LOG,
   API_GET_STATE,
   API_REGENERATE_TOKEN,
+  API_REQUEST_LOG_CHANGED,
   API_SET_ENABLED,
   API_SET_PORT,
   APP_CALL,
@@ -53,6 +56,7 @@ import {
   UPDATES_STATE_CHANGED,
 } from "../shared/ipc";
 import type {
+  ApiRequestLogEvent,
   DaemonConnectionState,
   DeepLinkImport,
   DesktopBridge,
@@ -152,6 +156,16 @@ const bridge: DesktopBridge = {
     setPort: (port) => ipcRenderer.invoke(API_SET_PORT, port),
     regenerateToken: () => ipcRenderer.invoke(API_REGENERATE_TOKEN),
     copyConnectionString: () => ipcRenderer.invoke(API_COPY_CONNECTION_STRING),
+    getRequestLog: () => ipcRenderer.invoke(API_GET_REQUEST_LOG),
+    clearRequestLog: () => ipcRenderer.invoke(API_CLEAR_REQUEST_LOG),
+    onRequestLogChanged: (listener) => {
+      const handler = (_event: IpcRendererEvent, event: ApiRequestLogEvent) =>
+        listener(event);
+      ipcRenderer.on(API_REQUEST_LOG_CHANGED, handler);
+      return () => {
+        ipcRenderer.removeListener(API_REQUEST_LOG_CHANGED, handler);
+      };
+    },
   },
   setup: {
     repairInstall: () => callSetup("repairInstall"),

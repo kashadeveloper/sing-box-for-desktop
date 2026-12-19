@@ -1,5 +1,6 @@
 import { onProfilesChanged } from "../profiles";
 import { daemonState } from "../state";
+import { appendApiRequestLog } from "./requestLog";
 import type { SingBoxIntegrationService } from "../../services/SingBoxIntegrationService";
 import type { ApiStateEvent } from "../../shared/types/api";
 
@@ -30,6 +31,12 @@ export class ApiEvents {
     this.clients.add(socket);
     socket.on("close", () => this.clients.delete(socket));
     socket.on("error", () => this.clients.delete(socket));
+    appendApiRequestLog({
+      method: "WS",
+      path: "/api/v1/ws/events",
+      status: 101,
+      durationMs: 0,
+    });
     void this.sendSnapshot(socket);
   }
 

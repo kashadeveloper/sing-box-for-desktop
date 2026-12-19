@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import websocket from "@fastify/websocket";
 import { SingBoxIntegrationService } from "../../services/SingBoxIntegrationService";
 import { ApiEvents } from "./events";
+import { logApiRequest, markApiRequestStart } from "./requestLog";
 import { v1Routes } from "./routes/v1/v1-routes";
 
 const API_HOST = "127.0.0.1";
@@ -27,6 +28,18 @@ export async function apiStartServer(
   currentToken = apiToken;
   const instance = Fastify({
     logger: true,
+  });
+  instance.addHook("onRequest", async (request) => {
+    markApiRequestStart(request);
+  });
+  instance.addHook("onResponse", async (request, reply) => {
+    if (
+      reply.statusCode === 101 &&
+      request.headers.upgrade?.toLowerCase() === "websocket"
+    ) {
+      return;
+    }
+    logApiRequest(request, reply.statusCode);
   });
   if (apiToken !== "") {
     instance.addHook("onRequest", async (request, reply) => {
