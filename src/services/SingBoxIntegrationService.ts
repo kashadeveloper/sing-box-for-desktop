@@ -2,21 +2,15 @@ import { ServiceStatus_Type } from "../shared/gen/daemon/started_service_pb";
 import { managedService } from "../main/daemon";
 import { profilesState, selectProfile, startSelectedProfile } from "../main/profiles";
 import { daemonState } from "../main/state";
+import type {
+  SingBoxIntegrationProfile,
+  SingBoxIntegrationStatus,
+} from "../shared/types/api";
 
-export interface SingBoxIntegrationStatus {
-  running: boolean;
-  connected: boolean;
-  activeProfile: {
-    id: string;
-    name: string;
-  } | null;
-}
-
-export interface SingBoxIntegrationProfile {
-  id: string;
-  name: string;
-  isActive: boolean;
-}
+export type {
+  SingBoxIntegrationProfile,
+  SingBoxIntegrationStatus,
+} from "../shared/types/api";
 
 export class SingBoxIntegrationService {
   async getProfiles(): Promise<SingBoxIntegrationProfile[]> {

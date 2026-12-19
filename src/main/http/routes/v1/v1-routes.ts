@@ -1,7 +1,12 @@
 import { FastifyInstance } from "fastify";
 import { SingBoxIntegrationService } from "../../../../services/SingBoxIntegrationService";
+import type { ApiEvents } from "../../events";
 
-export async function v1Routes(server: FastifyInstance, integrationService: SingBoxIntegrationService) {
+export async function v1Routes(
+  server: FastifyInstance,
+  integrationService: SingBoxIntegrationService,
+  apiEvents: ApiEvents,
+) {
   server.get("/ping", () => "ok");
 
   server.get("/status", async () => {
@@ -30,5 +35,9 @@ export async function v1Routes(server: FastifyInstance, integrationService: Sing
 
   server.post("/stop", async () => {
     return await integrationService.stop();
+  });
+
+  server.get("/ws/events", { websocket: true }, (socket) => {
+    apiEvents.addClient(socket);
   });
 }

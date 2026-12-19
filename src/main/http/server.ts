@@ -1,12 +1,15 @@
 import Fastify from "fastify";
 import type { FastifyInstance } from "fastify";
+import websocket from "@fastify/websocket";
 import { SingBoxIntegrationService } from "../../services/SingBoxIntegrationService";
+import { ApiEvents } from "./events";
 import { v1Routes } from "./routes/v1/v1-routes";
 
 const API_HOST = "127.0.0.1";
 export const DEFAULT_API_PORT = 49825;
 
 const integrationService = new SingBoxIntegrationService();
+const apiEvents = new ApiEvents(integrationService);
 let server: FastifyInstance | null = null;
 let currentToken = "";
 
@@ -27,19 +30,27 @@ export async function apiStartServer(
   });
   if (apiToken !== "") {
     instance.addHook("onRequest", async (request, reply) => {
-      if (request.headers.authorization !== `Bearer ${apiToken}`) {
+      const authorized = request.url.startsWith("/api/v1/ws")
+        ? (request.query as { token?: string }).token === apiToken
+        : request.headers.authorization === `Bearer ${apiToken}`;
+      if (!authorized) {
         return reply.code(401).send({ error: "unauthorized" });
       }
     });
   }
+  instance.register(websocket);
+  instance.addHook("preClose", async () => {
+    apiEvents.closeClients();
+  });
   instance.register(
     async (instance) => {
-      await v1Routes(instance, integrationService);
+      await v1Routes(instance, integrationService, apiEvents);
     },
     {
       prefix: "/api/v1",
     },
   );
+
   try {
     await instance.listen({ host: API_HOST, port });
   } catch (error) {

@@ -148,8 +148,14 @@ function uniqueName(baseName: string): string {
 
 const changeListeners: (() => void)[] = [];
 
-export function onProfilesChanged(listener: () => void) {
+export function onProfilesChanged(listener: () => void): () => void {
   changeListeners.push(listener);
+  return () => {
+    const index = changeListeners.indexOf(listener);
+    if (index !== -1) {
+      changeListeners.splice(index, 1);
+    }
+  };
 }
 
 export function profilesState(): ProfilesState {
