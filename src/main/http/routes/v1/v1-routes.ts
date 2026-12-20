@@ -1,43 +1,55 @@
-import { FastifyInstance } from "fastify";
-import { SingBoxIntegrationService } from "../../../../services/SingBoxIntegrationService";
-import type { ApiEvents } from "../../events";
+import type { FastifyInstance } from "fastify";
+import type { ApiContext } from "../../apiVersions";
+import { ApiError } from "../../errors";
+import { sanitizeRequestPath } from "../../requestLog";
+import type {
+  V1PingResponse,
+  V1ProfilesResponse,
+  V1StartRequest,
+  V1StatusResponse,
+} from "./contracts";
 
-export async function v1Routes(
-  server: FastifyInstance,
-  integrationService: SingBoxIntegrationService,
-  apiEvents: ApiEvents,
-) {
-  server.get("/ping", () => "ok");
+export async function v1Routes(server: FastifyInstance, ctx: ApiContext) {
+  server.get<{ Reply: V1PingResponse }>("/ping", (): V1PingResponse => "ok");
 
-  server.get("/status", async () => {
-    return await integrationService.getStatus();
+  server.get<{ Reply: V1StatusResponse }>("/status", async () => {
+    return await ctx.integrationService.getStatus();
   });
 
-  server.get("/profiles", async () => {
-    return await integrationService.getProfiles();
+  server.get<{ Reply: V1ProfilesResponse }>("/profiles", async () => {
+    return await ctx.integrationService.getProfiles();
   });
 
-  server.post("/start", async (request) => {
-    const body = request.body;
-    let profileId: string | undefined;
-    if (body !== undefined && body !== null) {
-      if (typeof body !== "object" || Array.isArray(body)) {
-        throw new Error("request body must be an object");
-      }
-      const value = (body as { profileId?: unknown }).profileId;
-      if (value !== undefined && typeof value !== "string") {
-        throw new Error("profileId must be a string");
-      }
-      profileId = value;
-    }
-    return await integrationService.start(profileId);
+  server.post<{ Body: V1StartRequest; Reply: V1StatusResponse }>(
+    "/start",
+    async (request) => {
+      const profileId = parseStartProfileId(request.body);
+      return await ctx.integrationService.start(profileId);
+    },
+  );
+
+  server.post<{ Reply: V1StatusResponse }>("/stop", async () => {
+    return await ctx.integrationService.stop();
   });
 
-  server.post("/stop", async () => {
-    return await integrationService.stop();
+  server.get("/ws/events", { websocket: true }, (socket, request) => {
+    ctx.apiEvents.addClient(
+      socket,
+      request.routeOptions.url ?? sanitizeRequestPath(request.url),
+    );
   });
+}
 
-  server.get("/ws/events", { websocket: true }, (socket) => {
-    apiEvents.addClient(socket);
-  });
+function parseStartProfileId(body: unknown): string | undefined {
+  if (body === undefined || body === null) {
+    return undefined;
+  }
+  if (typeof body !== "object" || Array.isArray(body)) {
+    throw new ApiError(400, "request body must be an object");
+  }
+  const value = (body as { profileId?: unknown }).profileId;
+  if (value !== undefined && typeof value !== "string") {
+    throw new ApiError(400, "profileId must be a string");
+  }
+  return value;
 }

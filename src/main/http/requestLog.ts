@@ -60,7 +60,7 @@ export function onApiRequestLog(
   };
 }
 
-function sanitizeRequestPath(url: string): string {
+export function sanitizeRequestPath(url: string): string {
   const queryIndex = url.indexOf("?");
   const path = queryIndex === -1 ? url : url.slice(0, queryIndex);
   return path.length > 512 ? path.slice(0, 512) : path;

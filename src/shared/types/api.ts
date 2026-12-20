@@ -13,14 +13,6 @@ export interface SingBoxIntegrationProfile {
   isActive: boolean;
 }
 
-export interface ApiStateEvent {
-  type: "state";
-  data: {
-    status: SingBoxIntegrationStatus;
-    profiles: SingBoxIntegrationProfile[];
-  };
-}
-
 export interface ApiRequestLogEntry {
   id: number;
   timestamp: number;

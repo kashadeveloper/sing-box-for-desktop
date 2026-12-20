@@ -1,16 +1,20 @@
-import Fastify from "fastify";
-import type { FastifyInstance } from "fastify";
 import websocket from "@fastify/websocket";
+import type { FastifyInstance } from "fastify";
+import Fastify from "fastify";
 import { SingBoxIntegrationService } from "../../services/SingBoxIntegrationService";
-import { ApiEvents } from "./events";
+import { apiPrefix, apiVersions } from "./apiVersions";
+import { ApiStateSource } from "./apiState";
 import { logApiRequest, markApiRequestStart } from "./requestLog";
-import { v1Routes } from "./routes/v1/v1-routes";
+import { apiRoutes } from "./apiRoutes";
+import { app } from "electron";
+import { registerApiAuth } from "./auth";
+import { registerApiErrorHandlers } from "./errors";
 
 const API_HOST = "127.0.0.1";
 export const DEFAULT_API_PORT = 49825;
 
 const integrationService = new SingBoxIntegrationService();
-const apiEvents = new ApiEvents(integrationService);
+
 let server: FastifyInstance | null = null;
 let currentToken = "";
 
@@ -27,11 +31,19 @@ export async function apiStartServer(
   }
   currentToken = apiToken;
   const instance = Fastify({
-    logger: true,
+    logger: !app.isPackaged,
   });
+
+  registerApiErrorHandlers(instance);
+  instance.register(websocket);
+  instance.register(apiRoutes, { prefix: "/api" });
+
   instance.addHook("onRequest", async (request) => {
     markApiRequestStart(request);
   });
+
+  registerApiAuth(instance, apiToken)
+
   instance.addHook("onResponse", async (request, reply) => {
     if (
       reply.statusCode === 101 &&
@@ -41,32 +53,44 @@ export async function apiStartServer(
     }
     logApiRequest(request, reply.statusCode);
   });
-  if (apiToken !== "") {
-    instance.addHook("onRequest", async (request, reply) => {
-      const authorized = request.url.startsWith("/api/v1/ws")
-        ? (request.query as { token?: string }).token === apiToken
-        : request.headers.authorization === `Bearer ${apiToken}`;
-      if (!authorized) {
-        return reply.code(401).send({ error: "unauthorized" });
-      }
-    });
-  }
-  instance.register(websocket);
+
+  const stateSource = new ApiStateSource(integrationService);
+  const versions = apiVersions.map((version) => ({
+    version,
+    ctx: {
+      integrationService,
+      apiEvents: version.createEvents(stateSource),
+    },
+  }));
+  let disposed = false;
+  const disposeEvents = () => {
+    if (disposed) {
+      return;
+    }
+    disposed = true;
+    for (const { ctx } of versions) {
+      ctx.apiEvents.dispose();
+    }
+    stateSource.dispose();
+  };
+
   instance.addHook("preClose", async () => {
-    apiEvents.closeClients();
+    disposeEvents();
   });
-  instance.register(
-    async (instance) => {
-      await v1Routes(instance, integrationService, apiEvents);
-    },
-    {
-      prefix: "/api/v1",
-    },
-  );
+
+  for (const { version, ctx } of versions) {
+    instance.register(
+      async (scope) => {
+        await version.register(scope, ctx);
+      },
+      { prefix: apiPrefix(version.versionNumber) },
+    );
+  }
 
   try {
     await instance.listen({ host: API_HOST, port });
   } catch (error) {
+    disposeEvents();
     await instance.close().catch(() => {});
     throw error;
   }
