@@ -5,6 +5,8 @@ export interface SingBoxIntegrationStatus {
     id: string;
     name: string;
   } | null;
+  /** Unix timestamp in milliseconds when the service was started, if running. */
+  startedFrom?: number;
 }
 
 export interface SingBoxIntegrationProfile {

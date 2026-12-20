@@ -7,6 +7,8 @@ export interface V1StatusResponse {
   running: boolean;
   connected: boolean;
   activeProfile: V1ActiveProfile | null;
+  /** Unix timestamp in milliseconds when the service was started, if running. */
+  startedFrom?: number;
 }
 
 export interface V1Profile {
